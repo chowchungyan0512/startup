@@ -8,6 +8,7 @@ import { sessionsRouter } from './routes/sessions.js';
 import { profileRouter } from './routes/profile.js';
 import { miscRouter } from './routes/misc.js';
 import { connectToDatabase } from './database.js';
+import { attachSocket } from './socket.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -41,6 +42,8 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong on our end.' });
 });
 
-app.listen(port, () => {
+const httpServer = app.listen(port, () => {
   console.log(`CampusConnect service listening on port ${port}`);
 });
+
+attachSocket(httpServer);
