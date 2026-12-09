@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { addSessionParticipant, createSession, getSessionById, getSessions, toPublicUser } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../asyncHandler.js';
+import { broadcast } from '../socket.js';
 
 export const sessionsRouter = Router();
 
@@ -75,6 +76,8 @@ sessionsRouter.post(
       host: toPublicUser(req.user),
     });
 
+    broadcast({ type: 'notification', message: `${req.user.name} created a new session: ${session.course}.` });
+
     res.status(201).json(withHost(session));
   })
 );
@@ -92,6 +95,9 @@ sessionsRouter.post(
     }
 
     const updated = await addSessionParticipant(req.params.id, req.user.id);
+
+    broadcast({ type: 'notification', message: `${req.user.name} joined ${session.course}.` });
+
     res.json(withHost(updated));
   })
 );

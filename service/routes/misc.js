@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/auth.js';
 
 export const miscRouter = Router();
 
@@ -18,13 +17,4 @@ miscRouter.get('/study-break', async (req, res) => {
   } catch (error) {
     res.status(502).json({ error: 'Could not reach the joke service.' });
   }
-});
-
-// Placeholder notification feed for the logged-in user, until the
-// WebSocket deliverable pushes these in real time instead.
-miscRouter.get('/notifications', requireAuth, (req, res) => {
-  res.json([
-    { id: 1, message: 'Jordan Lee joined your CS 260 session.', minutesAgo: 2 },
-    { id: 2, message: 'Maya Patel sent a message in Biology 180.', minutesAgo: 18 },
-  ]);
 });

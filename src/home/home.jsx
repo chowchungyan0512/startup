@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SessionCard } from '../common/sessionCard';
 import { useAuth } from '../auth/AuthContext';
+import { onSocketMessage } from '../socket/socketClient';
 import './home.css';
 
 export function Home() {
@@ -30,9 +31,15 @@ export function Home() {
 
   useEffect(() => {
     loadSessions();
-    fetch('/api/notifications')
-      .then((response) => (response.ok ? response.json() : []))
-      .then(setNotifications);
+  }, []);
+
+  // Notifications arrive live over the WebSocket connection (e.g. when
+  // someone creates or joins a session) instead of being fetched once.
+  useEffect(() => {
+    return onSocketMessage((data) => {
+      if (data.type !== 'notification') return;
+      setNotifications((prev) => [{ id: `${Date.now()}-${Math.random()}`, message: data.message }, ...prev].slice(0, 6));
+    });
   }, []);
 
   // Calls our backend, which in turn calls a public third-party API
@@ -155,18 +162,18 @@ export function Home() {
         <div className="section-heading">
           <h2 id="notifications-title">Recent notifications</h2>
         </div>
+        {notifications.length === 0 && <p className="muted">No notifications yet. They'll appear here in real time as classmates create or join sessions.</p>}
         <div className="notification-list">
           {notifications.map((notification) => (
             <article className="notification-item" key={notification.id}>
               <span className="notification-dot" aria-hidden="true"></span>
               <div>
                 <p>{notification.message}</p>
-                <p className="notification-time">{notification.minutesAgo} minutes ago</p>
               </div>
             </article>
           ))}
         </div>
-        <p className="data-note"><strong>Live data:</strong> Loaded from /api/notifications; a future deliverable pushes these over WebSocket instead.</p>
+        <p className="data-note"><strong>Live over WebSocket:</strong> Pushed to every connected client in real time over /ws as sessions are created and joined.</p>
       </section>
     </main>
   );
