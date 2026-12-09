@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { onSocketMessage, sendSocketMessage } from '../socket/socketClient';
+import { isSocketConnected, onSocketMessage, onSocketStatusChange, sendSocketMessage } from '../socket/socketClient';
 import './chat.css';
 
 export function Chat() {
@@ -11,6 +11,7 @@ export function Chat() {
   const [messagesBySession, setMessagesBySession] = useState({});
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
+  const [connected, setConnected] = useState(() => isSocketConnected());
 
   useEffect(() => {
     fetch('/api/sessions/mine')
@@ -22,39 +23,34 @@ export function Chat() {
       .catch((err) => setError(err.message));
   }, []);
 
-  // Real WebSocket connection: messages other clients send over /ws arrive
-  // here and get appended straight to the conversation they belong to.
+  // Real WebSocket connection: the backend assigns each message a permanent
+  // id and relays it to every participant of that session, including the
+  // sender, so there's no separate local echo to keep in sync.
   useEffect(() => {
     return onSocketMessage((data) => {
       if (data.type !== 'chat') return;
       setMessagesBySession((prev) => {
         const existing = prev[data.conversationId] || [];
-        return { ...prev, [data.conversationId]: [...existing, data] };
+        if (existing.some((message) => message.id === data.id)) return prev;
+        return { ...prev, [data.conversationId]: [...existing, { ...data, you: data.username === user.username }] };
       });
     });
-  }, []);
+  }, [user.username]);
+
+  useEffect(() => onSocketStatusChange(setConnected), []);
 
   function handleSend(event) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || !activeTab) return;
+    if (!text || !activeTab || !connected) return;
 
-    const message = {
+    sendSocketMessage({
       type: 'chat',
       conversationId: activeTab,
       author: user.name,
       username: user.username,
       text,
-      id: `${Date.now()}-${Math.random()}`,
-    };
-
-    // The backend only relays this to *other* connected clients, so we add
-    // our own message to the thread immediately for instant feedback.
-    setMessagesBySession((prev) => {
-      const existing = prev[activeTab] || [];
-      return { ...prev, [activeTab]: [...existing, { ...message, you: true }] };
     });
-    sendSocketMessage(message);
     setDraft('');
   }
 
@@ -111,6 +107,7 @@ export function Chat() {
               ))}
               {activeMessages.length === 0 && <p className="muted">No messages yet. Say hello!</p>}
             </div>
+            {!connected && <p className="data-note" role="status">Disconnected - trying to reconnect...</p>}
             <form className="chat-composer" onSubmit={handleSend}>
               <label className="visually-hidden" htmlFor="message-input">Message your study group</label>
               <input
@@ -121,8 +118,9 @@ export function Chat() {
                 autoComplete="off"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
+                disabled={!connected}
               />
-              <button className="button button-primary" type="submit" disabled={!draft.trim()}>Send</button>
+              <button className="button button-primary" type="submit" disabled={!draft.trim() || !connected}>Send</button>
             </form>
             <p className="websocket-note"><strong>Live over WebSocket:</strong> Messages are sent and received over a real /ws connection to the CampusConnect backend.</p>
           </div>
